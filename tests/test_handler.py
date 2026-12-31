@@ -1,7 +1,7 @@
 from unittest.mock import patch
 from freezegun import freeze_time
 from src.handler import handler
-from src.models import PlayerPlaytime
+from src.models import GamePlaytime, PlayerPlaytime
 
 
 class TestHandler:
@@ -19,7 +19,7 @@ class TestHandler:
         assert mock_send.call_count == 1
         rows, period, _start, _now = mock_send.call_args[0]
         assert period == "daily"
-        assert rows == daily
+        assert rows == [GamePlaytime("League of Legends", [("Veesh", 4.0)])]  # regrouped by game
         assert result["statusCode"] == 200
 
     @freeze_time("2026-05-17 14:00:00")  # Sunday

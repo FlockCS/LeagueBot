@@ -2,7 +2,8 @@
 # Each source (see src/sources/) yields normalized PlayerPlaytime rows for the day
 # and the week. We merge rows that share a person_id — so a player's League hours
 # and Steam hours collapse into a single entry with all their games listed — then
-# sort by total hours descending.
+# sort by total hours descending. group_by_game() then regroups those rows into the
+# games-first board that gets posted.
 #
 # The daily window is anchored to Steam: Steam can only report the span between the
 # reference snapshot it diffed against and now, so it defines the true window start.
@@ -12,7 +13,7 @@
 import logging
 from datetime import timedelta
 from src.config import PLAYERS
-from src.models import PlayerPlaytime
+from src.models import GamePlaytime, PlayerPlaytime
 from src.sources import steam, riot
 
 logger = logging.getLogger(__name__)
@@ -51,6 +52,21 @@ def _merge_into(by_person, rows):
 
 def _sorted(by_person):
     return sorted(by_person.values(), key=lambda p: p.total_hours, reverse=True)
+
+
+def group_by_game(player_rows):
+    # Turn per-player rows into one GamePlaytime per game, ranked by the group's
+    # combined hours, with each game's players listed most hours first.
+    by_game = {}
+    for row in player_rows:
+        for game, hours in row.games.items():
+            by_game.setdefault(game, []).append((row.display_name, hours))
+
+    games = [
+        GamePlaytime(game, sorted(players, key=lambda p: p[1], reverse=True))
+        for game, players in by_game.items()
+    ]
+    return sorted(games, key=lambda g: g.total_hours, reverse=True)
 
 
 def build(now, dry_run=False):

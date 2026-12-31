@@ -2,7 +2,10 @@
 # One PlayerPlaytime = one person's playtime within a single window (day or week),
 # broken down per game. `person_id` is the canonical, source-neutral identity
 # (config.PLAYERS[*]["player_id"]) so the same human's Steam and League playtime can
-# be merged into a single leaderboard row. `games` maps a game's display name -> hours.
+# be merged into one row. `games` maps a game's display name -> hours.
+#
+# GamePlaytime is the same data turned around for the post: one game's playtime, broken
+# down per player.
 
 from dataclasses import dataclass, field
 
@@ -24,3 +27,13 @@ class PlayerPlaytime:
         # practice, e.g. "League of Legends" vs Steam titles).
         for game, hours in other.games.items():
             self.games[game] = self.games.get(game, 0) + hours
+
+
+@dataclass
+class GamePlaytime:
+    game: str
+    players: list = field(default_factory=list)  # [(display_name, hours)], most hours first
+
+    @property
+    def total_hours(self):
+        return sum(hours for _name, hours in self.players)
