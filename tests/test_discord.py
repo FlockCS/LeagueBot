@@ -36,7 +36,7 @@ class TestSendLeaderboard:
 
         small_banner = (
             "https://wsrv.nl/?url=https%3A%2F%2Fx%2Flol.png%3Ft%3D1"
-            "&w=280&h=90&fit=cover&a=attention&q=90"
+            "&w=280&h=45&fit=cover&a=attention&q=90"
         )
 
         def text_only(text):

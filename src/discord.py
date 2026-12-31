@@ -21,7 +21,9 @@ _MAX_CHARS = 3800
 # Discord makes a card as wide as its widest content, up to 600px, and has no width
 # setting. So banners are shrunk to 280px (by wsrv.nl, a free image resizer), and game
 # names wrap before they get wider than that: about half width, and the same for all.
-_BANNER_URL = "https://wsrv.nl/?url={}&w=280&h=90&fit=cover&a=attention&q=90"
+# Phones stretch a banner to the full card, so only its shape makes it smaller there:
+# hence a short strip.
+_BANNER_URL = "https://wsrv.nl/?url={}&w=280&h=45&fit=cover&a=attention&q=90"
 _NAME_CHARS = 26
 
 # Put above every message of a test post so nobody mistakes it for the real board.
