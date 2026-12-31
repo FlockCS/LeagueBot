@@ -79,11 +79,13 @@ class TestGetGameArt:
     def test_builds_urls_and_skips_games_without_art(self, mock_get):
         mock_get.return_value.json.return_value = {"response": {"store_items": [
             {"appid": 730, "assets": {"asset_url_format": "steam/apps/730/${FILENAME}?t=1",
-                                      "library_capsule": "abc/library_capsule.jpg"}},
+                                      "main_capsule": "abc/main_capsule.jpg", "header": "header.jpg"}},
+            {"appid": 570, "assets": {"asset_url_format": "steam/apps/570/${FILENAME}?t=2", "header": "header.jpg"}},
             {"appid": 0, "success": 15},   # delisted / unknown to the store
         ]}}
-        assert get_game_art({"730", "999"}) == {
-            "730": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/730/abc/library_capsule.jpg?t=1"
+        assert get_game_art({"730", "570", "999"}) == {
+            "730": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/730/abc/main_capsule.jpg?t=1",
+            "570": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/570/header.jpg?t=2",
         }
         assert mock_get.call_count == 1
 

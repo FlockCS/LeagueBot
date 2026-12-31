@@ -83,7 +83,7 @@ def get_owned_games(steam_id):
 
 
 def get_game_art(appids):
-    # Returns {appid_str: image_url} with each game's portrait box art, in one request.
+    # Returns {appid_str: image_url} with each game's landscape store art, in one request.
     # Art is decoration, so any failure just means fewer (or no) entries, never an error:
     # delisted games have none, and callers fall back to the small icon.
     if not appids:
@@ -99,12 +99,12 @@ def get_game_art(appids):
         res.raise_for_status()
         for item in res.json()["response"].get("store_items", []):
             assets = item.get("assets") or {}
-            path, filename = assets.get("asset_url_format", ""), assets.get("library_capsule")
+            path, filename = assets.get("asset_url_format", ""), assets.get("main_capsule") or assets.get("header")
             if filename and "${FILENAME}" in path:
                 art[str(item["appid"])] = STEAM_STORE_ASSETS_URL + path.replace("${FILENAME}", filename)
     except Exception as e:
         logger.warning(f"Could not fetch game art: {e}")
     missing = sorted(set(appids) - set(art))
     if missing:
-        logger.warning(f"No box art for {len(missing)} of {len(appids)} games, using icons: {missing}")
+        logger.warning(f"No landscape art for {len(missing)} of {len(appids)} games, using icons: {missing}")
     return art
