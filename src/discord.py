@@ -1,3 +1,5 @@
+import base64
+import json
 import logging
 import boto3
 import requests
@@ -14,6 +16,14 @@ _MEDALS = ["\U0001f947", "\U0001f948", "\U0001f949"]  # 🥇 🥈 🥉
 _MAX_EMBEDS = 10
 _MAX_EMBED_CHARS = 5500
 _MAX_TITLE_CHARS = 256
+
+# Discord sizes each card to its content, but a card holding an image is as wide as that
+# image. This transparent 400x2 PNG in every card makes them all the same width.
+_SPACER_NAME = "spacer.png"
+_SPACER_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAZAAAAACCAYAAAB2ZoowAAAAGklEQVR42u3BMQEAAADCoPVPbQsvoAAAAF4G"
+    "DIIAAe/jJcgAAAAASUVORK5CYII="
+)
 
 # Put above every message of a test post so nobody mistakes it for the real board.
 _TEST_LABEL = "\U0001f9ea **TESTING** (not the official leaderboard)\n"  # 🧪
@@ -33,13 +43,14 @@ def _hours_str(hours):
 
 
 def _game_embed(rank, row):
-    # One card per game, with its art as a thumbnail on the right.
-    medal = f"{_MEDALS[rank]} " if rank < len(_MEDALS) else ""
+    # One card per game, with its art as a thumbnail on the right (Discord offers no left).
+    place = _MEDALS[rank] if rank < len(_MEDALS) else f"{rank + 1}."
     hours = f" — {_hours_str(row.total_hours)}"
     lines = [f"• {name} — {_hours_str(h)}" for name, h in row.players]
     embed = {
-        "title": f"{medal}{row.game}"[:_MAX_TITLE_CHARS - len(hours)] + hours,
+        "title": f"{place} {row.game}"[:_MAX_TITLE_CHARS - len(hours)] + hours,
         "description": "\n".join(lines),
+        "image": {"url": f"attachment://{_SPACER_NAME}"},
     }
     if row.image_url:
         embed["thumbnail"] = {"url": row.image_url}
@@ -90,8 +101,13 @@ def send_notice(message):
 
 
 def _post(content, embeds=None):
-    payload = {"content": content}
     if embeds:
-        payload["embeds"] = embeds
-    res = requests.post(_webhook_url, json=payload)
+        # A message with a file goes as multipart, with the usual JSON in payload_json.
+        res = requests.post(
+            _webhook_url,
+            data={"payload_json": json.dumps({"content": content, "embeds": embeds})},
+            files={"files[0]": (_SPACER_NAME, _SPACER_PNG, "image/png")},
+        )
+    else:
+        res = requests.post(_webhook_url, json={"content": content})
     res.raise_for_status()

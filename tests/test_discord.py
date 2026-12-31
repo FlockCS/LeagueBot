@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from unittest.mock import patch, MagicMock
@@ -12,7 +13,7 @@ WEEKLY_START = datetime(2026, 5, 10, 10, 0, tzinfo=_ET)  # previous Sunday's sna
 
 
 def _payloads(mock_post):
-    return [c[1]["json"] for c in mock_post.call_args_list]
+    return [json.loads(c[1]["data"]["payload_json"]) for c in mock_post.call_args_list]
 
 
 class TestSendLeaderboard:
@@ -22,19 +23,21 @@ class TestSendLeaderboard:
             GamePlaytime("League of Legends", [("Veesh", 4.0), ("Manish", 2.2)], "https://x/lol.png"),
             GamePlaytime("Dota 2", [("Manish", 3.1)], "https://x/dota.jpg"),
             GamePlaytime("Apex Legends", [("Chris", 1.0)]),   # no known art
-            GamePlaytime("Celeste", [("Will", 0.5)]),         # listed, just without a medal
+            GamePlaytime("Celeste", [("Will", 0.5)]),         # numbered after the medals
         ]
         send_leaderboard(rows, "daily", DAILY_START, WED)
 
+        spacer = {"url": "attachment://spacer.png"}   # keeps every card the same width
+        assert mock_post.call_args[1]["files"]["files[0]"][0] == "spacer.png"
         assert _payloads(mock_post) == [{
             "content": "**🎮 What We Played Today:**\n_May 12 10:00 AM EDT → May 13 10:00 AM EDT_",
             "embeds": [
                 {"title": "🥇 League of Legends — 6.2 hrs", "thumbnail": {"url": "https://x/lol.png"},
-                 "description": "• Veesh — 4.0 hrs\n• Manish — 2.2 hrs"},
+                 "description": "• Veesh — 4.0 hrs\n• Manish — 2.2 hrs", "image": spacer},
                 {"title": "🥈 Dota 2 — 3.1 hrs", "thumbnail": {"url": "https://x/dota.jpg"},
-                 "description": "• Manish — 3.1 hrs"},
-                {"title": "🥉 Apex Legends — 1.0 hrs", "description": "• Chris — 1.0 hrs"},
-                {"title": "Celeste — 0.5 hrs", "description": "• Will — 0.5 hrs"},
+                 "description": "• Manish — 3.1 hrs", "image": spacer},
+                {"title": "🥉 Apex Legends — 1.0 hrs", "description": "• Chris — 1.0 hrs", "image": spacer},
+                {"title": "4. Celeste — 0.5 hrs", "description": "• Will — 0.5 hrs", "image": spacer},
             ],
         }]
 
@@ -63,6 +66,7 @@ class TestSendLeaderboard:
         assert all("TESTING" in p["content"] for p in payloads)
         names = [e["title"] for p in payloads for e in p["embeds"]]
         assert all(f"Game {i:02}" in name for i, name in enumerate(names))
+        assert names[10].startswith("11. ")   # numbering carries on across messages
 
     @patch("src.discord.requests.post")
     def test_stays_under_discord_character_limits(self, mock_post):
