@@ -54,12 +54,14 @@ def _game_deltas(today_games, yesterday_games):
     return deltas
 
 
-def _playtime_from_deltas(player_id, name, appid_deltas, appid_names):
+def _playtime_from_deltas(player_id, name, appid_deltas, appid_names, appid_icons):
     # Convert a {appid: minutes} delta map into a PlayerPlaytime with display names.
+    names = {appid: appid_names.get(appid, f"appid_{appid}") for appid in appid_deltas}
     return PlayerPlaytime(
         person_id=player_id,
         display_name=name,
-        games={appid_names.get(appid, f"appid_{appid}"): m / 60 for appid, m in appid_deltas.items()},
+        games={names[appid]: m / 60 for appid, m in appid_deltas.items()},
+        icons={names[appid]: appid_icons[appid] for appid in appid_deltas if appid in appid_icons},
     )
 
 
@@ -124,6 +126,7 @@ def collect(now, dry_run=False):
         # any account is unreachable we skip the player entirely for this run.
         merged_games = {}
         merged_names = {}
+        merged_icons = {}
         all_fetched = True
         for steam_id in steam_ids:
             result = get_owned_games(steam_id)
@@ -132,10 +135,11 @@ def collect(now, dry_run=False):
                 all_fetched = False
                 time.sleep(1)
                 break
-            games, names = result
+            games, names, icons = result
             for appid, minutes in games.items():
                 merged_games[appid] = merged_games.get(appid, 0) + minutes
             merged_names.update(names)
+            merged_icons.update(icons)
             time.sleep(1)
 
         if not all_fetched:
@@ -151,7 +155,7 @@ def collect(now, dry_run=False):
             daily_ref_times.append(yesterday_snap.get("captured_at"))
             deltas = _game_deltas(merged_games, yesterday_snap.get("games", {}))
             if deltas:
-                daily.append(_playtime_from_deltas(player_id, name, deltas, merged_names))
+                daily.append(_playtime_from_deltas(player_id, name, deltas, merged_names, merged_icons))
                 logger.info(f"{name}: {sum(deltas.values()) / 60:.1f} hrs today ({len(deltas)} games)")
 
         # Weekly delta vs the previous Sunday's snapshot (see _week_reference).
@@ -160,7 +164,7 @@ def collect(now, dry_run=False):
             weekly_ref_times.append(week_snap.get("captured_at"))
             week_deltas = _game_deltas(merged_games, week_snap.get("games", {}))
             if week_deltas:
-                weekly.append(_playtime_from_deltas(player_id, name, week_deltas, merged_names))
+                weekly.append(_playtime_from_deltas(player_id, name, week_deltas, merged_names, merged_icons))
                 logger.info(f"{name}: {sum(week_deltas.values()) / 60:.1f} hrs this week")
 
     # Sunday cleanup: once the recap's delta is computed, drop older snapshots

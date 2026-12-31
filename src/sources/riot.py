@@ -11,7 +11,7 @@
 import logging
 import time
 from datetime import timedelta
-from src.config import PLAYERS
+from src.config import LEAGUE_ICON_URL, PLAYERS
 from src.models import PlayerPlaytime
 from src.riot_api import get_puuid, calculate_hours
 from src.riot_snapshot import save_daily, load_week, delete_daily_before
@@ -62,6 +62,7 @@ def _daily(now, window_start, dry_run):
                 person_id=player_id,
                 display_name=name,
                 games={GAME_NAME: hours},
+                icons={GAME_NAME: LEAGUE_ICON_URL},
             ))
             logger.info(f"{name}: {hours:.1f} League hrs yesterday")
 
@@ -93,6 +94,7 @@ def _weekly(now, daily, dry_run):
                 person_id=player_id,
                 display_name=player["name"],
                 games={GAME_NAME: total},
+                icons={GAME_NAME: LEAGUE_ICON_URL},
             ))
             logger.info(f"{player['name']}: {total:.1f} League hrs this week")
 

@@ -7,6 +7,12 @@ ACCOUNT_BASE_URL = "https://americas.api.riotgames.com"
 STEAM_API_URL = "https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/"
 STEAM_OWNED_GAMES_URL = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/"
 
+# Steam returns each game's icon as a hash; this is where the image itself lives.
+STEAM_ICON_URL = "https://media.steampowered.com/steamcommunity/public/images/apps/{appid}/{icon}.jpg"
+
+# League isn't on Steam, so use Riot's own Summoner's Rift map image (Data Dragon).
+LEAGUE_ICON_URL = "https://ddragon.leagueoflegends.com/cdn/6.8.1/img/map/map11.png"
+
 # Unified player roster — one row per person. `player_id` is the canonical, source-
 # neutral identity and the primary key everywhere (leaderboard merge + the Riot
 # playtime table). A person's source handles are just fields on their row:

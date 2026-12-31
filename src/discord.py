@@ -9,8 +9,11 @@ _webhook_url = _ssm.get_parameter(Name="/leaguebot/discord-webhook-url", WithDec
 
 _MEDALS = ["\U0001f947", "\U0001f948", "\U0001f949"]  # 🥇 🥈 🥉
 
-# Discord rejects webhook messages over 2,000 characters; stay a little under it.
-_MAX_MESSAGE_CHARS = 1900
+# Discord's per-message limits: 10 embeds and 6,000 characters across them (we stay a
+# little under), and 256 characters for the line beside the icon.
+_MAX_EMBEDS = 10
+_MAX_EMBED_CHARS = 5500
+_MAX_AUTHOR_CHARS = 256
 
 # Put above every message of a test post so nobody mistakes it for the real board.
 _TEST_LABEL = "\U0001f9ea **TESTING** (not the official leaderboard)\n"  # 🧪
@@ -29,24 +32,30 @@ def _hours_str(hours):
     return "<0.1 hrs" if hours < 0.05 else f"{hours:.1f} hrs"
 
 
-def _game_block(rank, row):
+def _game_embed(rank, row):
+    # One small card per game. The "author" line is the only place Discord shows a tiny
+    # icon beside text; it doesn't render markdown.
     medal = f"{_MEDALS[rank]} " if rank < len(_MEDALS) else ""
-    lines = [f"{medal}**{row.game}** — {_hours_str(row.total_hours)}"]
-    lines += [f"   • {name} — {_hours_str(hours)}" for name, hours in row.players]
-    return "\n".join(lines)
+    hours = f" — {_hours_str(row.total_hours)}"
+    author = {"name": f"{medal}{row.game}"[:_MAX_AUTHOR_CHARS - len(hours)] + hours}
+    if row.icon_url:
+        author["icon_url"] = row.icon_url
+    lines = [f"• {name} — {_hours_str(h)}" for name, h in row.players]
+    return {"author": author, "description": "\n".join(lines)}
 
 
-def _split_messages(blocks):
-    # Pack blocks into as few messages as fit under Discord's limit, never splitting a
-    # game from its players. (A single block is at most one line per roster member.)
-    messages = [blocks[0]]
-    for block in blocks[1:]:
-        combined = f"{messages[-1]}\n\n{block}"
-        if len(combined) <= _MAX_MESSAGE_CHARS:
-            messages[-1] = combined
-        else:
-            messages.append(block)
-    return messages
+def _split_embeds(embeds):
+    # Pack the cards, in order, into as few messages as Discord's limits allow.
+    groups = [[]]
+    chars = 0
+    for embed in embeds:
+        size = len(embed["author"]["name"]) + len(embed["description"])
+        if groups[-1] and (len(groups[-1]) == _MAX_EMBEDS or chars + size > _MAX_EMBED_CHARS):
+            groups.append([])
+            chars = 0
+        groups[-1].append(embed)
+        chars += size
+    return groups
 
 
 def send_leaderboard(rows, period, start, now, test=False):
@@ -64,10 +73,12 @@ def send_leaderboard(rows, period, start, now, test=False):
         header = "\U0001f3ae What We Played Today"  # 🎮
 
     title = f"**{header}:**\n_{_window_str(start, now)}_"
-    messages = _split_messages([title] + [_game_block(i, row) for i, row in enumerate(rows)])
-    for message in messages:
-        _post(_TEST_LABEL + message if test else message)
-    logger.info(f"{period.capitalize()} leaderboard posted to Discord ({len(messages)} message(s))")
+    groups = _split_embeds([_game_embed(i, row) for i, row in enumerate(rows)])
+    for i, embeds in enumerate(groups):
+        # Only the first message carries the title; every one carries the test label.
+        content = (_TEST_LABEL if test else "") + (title if i == 0 else "")
+        _post(content, embeds)
+    logger.info(f"{period.capitalize()} leaderboard posted to Discord ({len(groups)} message(s))")
 
 
 def send_notice(message):
@@ -76,6 +87,9 @@ def send_notice(message):
     logger.info("Notice posted to Discord")
 
 
-def _post(content):
-    res = requests.post(_webhook_url, json={"content": content})
+def _post(content, embeds=None):
+    payload = {"content": content}
+    if embeds:
+        payload["embeds"] = embeds
+    res = requests.post(_webhook_url, json=payload)
     res.raise_for_status()

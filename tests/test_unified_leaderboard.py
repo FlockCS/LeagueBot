@@ -193,5 +193,15 @@ class TestGroupByGame:
         assert games[0].players == [("Chris", 2.5), ("Manish", 2.0)]
         assert games[0].total_hours == 4.5
 
+    def test_keeps_icons_through_the_merge_and_regroup(self):
+        steam = _steam([PlayerPlaytime("1", "V", {"CS2": 1.0}, {"CS2": "cs.jpg"})], [])
+        riot = _riot([PlayerPlaytime("1", "V", {"League of Legends": 2.0}, {"League of Legends": "lol.png"})], [])
+        with _patch(steam, riot):
+            daily, *_ = build(NOW)
+
+        assert {g.game: g.icon_url for g in group_by_game(daily)} == {
+            "CS2": "cs.jpg", "League of Legends": "lol.png",
+        }
+
     def test_no_players_gives_no_games(self):
         assert group_by_game([]) == []

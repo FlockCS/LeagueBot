@@ -15,6 +15,7 @@ class PlayerPlaytime:
     person_id: str
     display_name: str
     games: dict = field(default_factory=dict)
+    icons: dict = field(default_factory=dict)  # game display name -> icon URL, where known
 
     @property
     def total_hours(self):
@@ -27,12 +28,14 @@ class PlayerPlaytime:
         # practice, e.g. "League of Legends" vs Steam titles).
         for game, hours in other.games.items():
             self.games[game] = self.games.get(game, 0) + hours
+        self.icons.update(other.icons)
 
 
 @dataclass
 class GamePlaytime:
     game: str
     players: list = field(default_factory=list)  # [(display_name, hours)], most hours first
+    icon_url: str | None = None
 
     @property
     def total_hours(self):

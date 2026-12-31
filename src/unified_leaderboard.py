@@ -47,6 +47,7 @@ def _merge_into(by_person, rows):
                 person_id=row.person_id,
                 display_name=row.display_name,
                 games=dict(row.games),
+                icons=dict(row.icons),
             )
 
 
@@ -58,12 +59,14 @@ def group_by_game(player_rows):
     # Turn per-player rows into one GamePlaytime per game, ranked by the group's
     # combined hours, with each game's players listed most hours first.
     by_game = {}
+    icons = {}
     for row in player_rows:
+        icons.update(row.icons)
         for game, hours in row.games.items():
             by_game.setdefault(game, []).append((row.display_name, hours))
 
     games = [
-        GamePlaytime(game, sorted(players, key=lambda p: p[1], reverse=True))
+        GamePlaytime(game, sorted(players, key=lambda p: p[1], reverse=True), icons.get(game))
         for game, players in by_game.items()
     ]
     return sorted(games, key=lambda g: g.total_hours, reverse=True)

@@ -1,7 +1,7 @@
 import logging
 import boto3
 import requests
-from src.config import STEAM_API_URL, STEAM_OWNED_GAMES_URL
+from src.config import STEAM_API_URL, STEAM_ICON_URL, STEAM_OWNED_GAMES_URL
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +38,8 @@ def get_player_status(steam_id):
 
 
 def get_owned_games(steam_id):
-    # Returns ({appid_str: lifetime_minutes}, {appid_str: display_name}), or None if
+    # Returns ({appid_str: lifetime_minutes}, {appid_str: display_name},
+    # {appid_str: icon_url}; games without an icon are left out of the last), or None if
     # the profile is private or the request fails. Keyed by appid (not name) so diffs
     # survive game renames on the Steam store — appids are permanent, names are not.
     # (A rename like "The Witcher 3: Wild Hunt" → "...Complete Edition" would otherwise
@@ -64,6 +65,7 @@ def get_owned_games(steam_id):
     # Filter out games with 0 playtime to keep DynamoDB items small.
     playtime = {}
     names = {}
+    icons = {}
     for g in games:
         minutes = g.get("playtime_forever", 0)
         if minutes <= 0:
@@ -71,5 +73,7 @@ def get_owned_games(steam_id):
         appid = str(g["appid"])
         names[appid] = g.get("name") or f"appid_{appid}"
         playtime[appid] = minutes
+        if g.get("img_icon_url"):
+            icons[appid] = STEAM_ICON_URL.format(appid=appid, icon=g["img_icon_url"])
     logger.debug(f"Fetched {len(playtime)} games for {steam_id}")
-    return playtime, names
+    return playtime, names, icons
