@@ -88,7 +88,7 @@ def _week_reference(today, steam_id):
     return None
 
 
-def collect(now):
+def collect(now, dry_run=False):
     # Single pass over every Steam-tracked player: fetch, snapshot, and compute both
     # the daily and weekly delta in one loop so we only hit the Steam API once per run.
     # `now` is the posting-time datetime; today's snapshot is taken now and diffed
@@ -97,6 +97,8 @@ def collect(now):
     # Returns (daily, weekly, daily_since, weekly_since) where the *_since values are
     # the actual capture times of the reference snapshots — the true window starts —
     # or None if those snapshots predate captured_at (first run after this change).
+    #
+    # dry_run reads everything as usual but never saves or deletes a snapshot.
     today = now.date()
     yesterday = today - timedelta(days=1)
     today_key = _date_str(today)
@@ -140,8 +142,9 @@ def collect(now):
             continue
 
         # Always persist today's merged snapshot under the primary steam_id.
-        save_snapshot(today_key, primary_id, name, merged_games, now_iso)
-        logger.debug(f"Saved merged snapshot for {name} ({len(steam_ids)} account(s)): {len(merged_games)} games")
+        if not dry_run:
+            save_snapshot(today_key, primary_id, name, merged_games, now_iso)
+            logger.debug(f"Saved merged snapshot for {name} ({len(steam_ids)} account(s)): {len(merged_games)} games")
 
         yesterday_snap = load_snapshot(yesterday_key, primary_id)
         if yesterday_snap:
@@ -163,7 +166,7 @@ def collect(now):
     # Sunday cleanup: once the recap's delta is computed, drop older snapshots
     # (today's is preserved as the anchor for the new week). One call per player — the
     # merged snapshot lives under the primary steam_id.
-    if today.weekday() == 6:
+    if today.weekday() == 6 and not dry_run:
         logger.info("Sunday cleanup: deleting Steam snapshots before today")
         for player in _steam_players():
             delete_snapshots_before(today_key, player["steam_ids"][0])

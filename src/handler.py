@@ -1,6 +1,10 @@
 # Lambda entry point. AWS EventBridge fires this once per day at 9 AM ET (see CDK
-# stack). `event` and `context` are passed by AWS — unused, but the signature is
-# required.
+# stack). `context` is passed by AWS and unused, but the signature is required.
+#
+# Test mode: invoke with {"test": true} to post a board built from real, current data
+# and labelled TESTING, without saving or deleting anything in DynamoDB. Add
+# "weekly": true to include the weekly recap on any day. Without "test", a manual
+# invoke is a REAL run: it posts as normal and overwrites today's snapshots.
 
 import logging
 
@@ -20,6 +24,9 @@ RESET_NOTICE = (
 
 
 def handler(event, context):
+    test = bool(event.get("test"))
+    include_weekly = test and bool(event.get("weekly"))
+
     # `now` is the moment of this run in Eastern time — the "posting time." The daily
     # window is the trailing 24h ending here (i.e. previous post → this post), so
     # every source reports the same span. Passed through so the message labels it too.
@@ -27,20 +34,23 @@ def handler(event, context):
 
     # One collection pass across all sources yields both merged leaderboards plus the
     # true start of each window (measured from the reference snapshot, not assumed).
-    daily, weekly, daily_start, weekly_start, resetting = build(now)
+    daily, weekly, daily_start, weekly_start, resetting = build(now, dry_run=test)
 
     # On a snapshot reset/migration there's no baseline to diff Steam against, so any
     # board would misstate playtime. Say so once instead of posting a misleading ranking.
     if resetting:
+        if test:
+            # Also the case on Sundays after the real run, which clears older snapshots.
+            return {"statusCode": 200, "body": "No earlier Steam snapshot to compare against; nothing posted"}
         send_notice(RESET_NOTICE)
         return {"statusCode": 200, "body": "Baseline reset; notice posted"}
 
     # Daily leaderboard posts every day (skip if nobody played).
     if daily:
-        send_leaderboard(daily, "daily", daily_start, now)
+        send_leaderboard(daily, "daily", daily_start, now, test=test)
 
     # Weekly recap is added on Sundays (weekday() == 6).
-    if now.weekday() == 6 and weekly:
-        send_leaderboard(weekly, "weekly", weekly_start, now)
+    if (now.weekday() == 6 or include_weekly) and weekly:
+        send_leaderboard(weekly, "weekly", weekly_start, now, test=test)
 
     return {"statusCode": 200, "body": "Done"}

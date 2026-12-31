@@ -30,7 +30,7 @@ def _week_start(today):
     return today - timedelta(days=today.weekday())
 
 
-def _daily(now, window_start):
+def _daily(now, window_start, dry_run):
     # Live-query League hours per player over [window_start, now] and persist each
     # result (keyed by the posting day) so the weekly recap can sum it later.
     # window_start is the real start of the window (the previous post/snapshot time),
@@ -56,7 +56,8 @@ def _daily(now, window_start):
 
         hours = calculate_hours(puuid, start_ts, end_ts)
         if hours > 0:
-            save_daily(today, player_id, name, hours)
+            if not dry_run:
+                save_daily(today, player_id, name, hours)
             results.append(PlayerPlaytime(
                 person_id=player_id,
                 display_name=name,
@@ -67,7 +68,7 @@ def _daily(now, window_start):
     return results
 
 
-def _weekly(now):
+def _weekly(now, daily, dry_run):
     # Sum each player's persisted daily records from this Monday forward. Missing
     # days simply contribute nothing (graceful bootstrap over the first week).
     # Starting at Monday is correct here (unlike Steam's snapshot anchor): each record
@@ -77,10 +78,16 @@ def _weekly(now):
     week_start = _week_start(today)
     weekly = []
 
+    # A dry run doesn't save today's hours, so count the freshly computed ones in place
+    # of whatever today's record holds (nothing, or the last real run's older figure).
+    unsaved = {row.person_id: row.total_hours for row in daily} if dry_run else {}
+
     for player in _riot_players():
         player_id = player["player_id"]
         records = load_week(week_start, player_id)
-        total = sum(float(r["hours"]) for r in records)
+        if player_id in unsaved:
+            records = [r for r in records if r["date"] != today.isoformat()]
+        total = sum(float(r["hours"]) for r in records) + unsaved.get(player_id, 0)
         if total > 0:
             weekly.append(PlayerPlaytime(
                 person_id=player_id,
@@ -91,7 +98,7 @@ def _weekly(now):
 
     # Monday cleanup: drop last week's records after the recap window rolls over,
     # mirroring the Steam snapshot cleanup.
-    if today.weekday() == 0:
+    if today.weekday() == 0 and not dry_run:
         logger.info("Monday cleanup: deleting League records before today")
         for player in _riot_players():
             delete_daily_before(today, player["player_id"])
@@ -99,11 +106,11 @@ def _weekly(now):
     return weekly
 
 
-def collect(now, window_start):
+def collect(now, window_start, dry_run=False):
     # `now` is the posting-time datetime; `window_start` is the start of the daily
     # window (the previous post/snapshot time, chosen by the aggregator so both
     # sources cover the same span). Returns (daily, weekly). _daily persists today's
-    # records first so _weekly's sum includes them.
-    daily = _daily(now, window_start)
-    weekly = _weekly(now)
+    # records first so _weekly's sum includes them. dry_run never saves or deletes one.
+    daily = _daily(now, window_start, dry_run)
+    weekly = _weekly(now, daily, dry_run)
     return daily, weekly

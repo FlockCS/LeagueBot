@@ -10,6 +10,10 @@ _webhook_url = _ssm.get_parameter(Name="/leaguebot/discord-webhook-url", WithDec
 _MEDALS = ["\U0001f947", "\U0001f948", "\U0001f949"]  # 🥇 🥈 🥉
 
 
+# Put above every message of a test post so nobody mistakes it for the real board.
+_TEST_LABEL = "\U0001f9ea **TESTING** (not the official leaderboard)\n"  # 🧪
+
+
 def _window_str(start, now):
     # Both bounds are actual datetimes — `start` is the true window start (the previous
     # post/snapshot time, measured, not assumed) and `now` is this posting time. Full
@@ -18,7 +22,7 @@ def _window_str(start, now):
     return f"{start.strftime(fmt)} → {now.strftime(fmt)}"
 
 
-def send_leaderboard(rows, period, start, now):
+def send_leaderboard(rows, period, start, now, test=False):
     # rows: list[PlayerPlaytime] already sorted by total hours descending.
     # period: "daily" or "weekly" (selects the header). `start`/`now` are the real
     # window bounds used for the label. Renders the top 3 with a per-game breakdown
@@ -40,7 +44,7 @@ def send_leaderboard(rows, period, start, now):
             message += f"   • {game} — {hours:.1f} hrs\n"
         message += "\n"
 
-    _post(message)
+    _post(_TEST_LABEL + message if test else message)
     logger.info(f"{period.capitalize()} leaderboard posted to Discord")
 
 
