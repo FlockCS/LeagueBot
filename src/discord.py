@@ -1,5 +1,3 @@
-import base64
-import json
 import logging
 import boto3
 import requests
@@ -11,19 +9,12 @@ _webhook_url = _ssm.get_parameter(Name="/leaguebot/discord-webhook-url", WithDec
 
 _MEDALS = ["\U0001f947", "\U0001f948", "\U0001f949"]  # 🥇 🥈 🥉
 
-# Discord's per-message limits: 10 embeds and 6,000 characters across them (we stay a
-# little under), and 256 characters per card title.
-_MAX_EMBEDS = 10
-_MAX_EMBED_CHARS = 5500
-_MAX_TITLE_CHARS = 256
-
-# Discord sizes each card to its content, but a card holding an image is as wide as that
-# image. This transparent 400x2 PNG in every card makes them all the same width.
-_SPACER_NAME = "spacer.png"
-_SPACER_PNG = base64.b64decode(
-    "iVBORw0KGgoAAAANSUhEUgAAAZAAAAACCAYAAAB2ZoowAAAAGklEQVR42u3BMQEAAADCoPVPbQsvoAAAAF4G"
-    "DIIAAe/jJcgAAAAASUVORK5CYII="
-)
+# Discord's "Components V2" messages: 40 components and 4,000 characters of text each (we
+# stay a little under). A game's card is 3 components: the box, its banner, its text.
+_COMPONENTS_V2 = 1 << 15
+_TEXT, _GALLERY, _CONTAINER = 10, 12, 17
+_MAX_CARDS = 12
+_MAX_CHARS = 3800
 
 # Put above every message of a test post so nobody mistakes it for the real board.
 _TEST_LABEL = "\U0001f9ea **TESTING** (not the official leaderboard)\n"  # 🧪
@@ -42,31 +33,29 @@ def _hours_str(hours):
     return "<0.1 hrs" if hours < 0.05 else f"{hours:.1f} hrs"
 
 
-def _game_embed(rank, row):
-    # One card per game, with its art as a thumbnail on the right (Discord offers no left).
+def _game_card(rank, row):
+    # A box with the game's banner on top, then its name, total and players.
     place = _MEDALS[rank] if rank < len(_MEDALS) else f"{rank + 1}."
-    hours = f" — {_hours_str(row.total_hours)}"
-    lines = [f"• {name} — {_hours_str(h)}" for name, h in row.players]
-    embed = {
-        "title": f"{place} {row.game}"[:_MAX_TITLE_CHARS - len(hours)] + hours,
-        "description": "\n".join(lines),
-        "image": {"url": f"attachment://{_SPACER_NAME}"},
-    }
+    text = f"### {place} {row.game} — {_hours_str(row.total_hours)}"
+    for name, hours in row.players:
+        text += f"\n• {name} — {_hours_str(hours)}"
+    parts = [{"type": _TEXT, "content": text}]
     if row.image_url:
-        embed["thumbnail"] = {"url": row.image_url}
-    return embed
+        banner = {"media": {"url": row.image_url}, "description": row.game[:1024]}
+        parts.insert(0, {"type": _GALLERY, "items": [banner]})
+    return {"type": _CONTAINER, "components": parts}
 
 
-def _split_embeds(embeds):
+def _split_cards(cards):
     # Pack the cards, in order, into as few messages as Discord's limits allow.
     groups = [[]]
     chars = 0
-    for embed in embeds:
-        size = len(embed["title"]) + len(embed["description"])
-        if groups[-1] and (len(groups[-1]) == _MAX_EMBEDS or chars + size > _MAX_EMBED_CHARS):
+    for card in cards:
+        size = len(card["components"][-1]["content"])
+        if groups[-1] and (len(groups[-1]) == _MAX_CARDS or chars + size > _MAX_CHARS):
             groups.append([])
             chars = 0
-        groups[-1].append(embed)
+        groups[-1].append(card)
         chars += size
     return groups
 
@@ -86,11 +75,11 @@ def send_leaderboard(rows, period, start, now, test=False):
         header = "\U0001f3ae What We Played Today"  # 🎮
 
     title = f"**{header}:**\n_{_window_str(start, now)}_"
-    groups = _split_embeds([_game_embed(i, row) for i, row in enumerate(rows)])
-    for i, embeds in enumerate(groups):
+    groups = _split_cards([_game_card(i, row) for i, row in enumerate(rows)])
+    for i, cards in enumerate(groups):
         # Only the first message carries the title; every one carries the test label.
         content = (_TEST_LABEL if test else "") + (title if i == 0 else "")
-        _post(content, embeds)
+        _post(content, cards)
     logger.info(f"{period.capitalize()} leaderboard posted to Discord ({len(groups)} message(s))")
 
 
@@ -100,14 +89,12 @@ def send_notice(message):
     logger.info("Notice posted to Discord")
 
 
-def _post(content, embeds=None):
-    if embeds:
-        # A message with a file goes as multipart, with the usual JSON in payload_json.
-        res = requests.post(
-            _webhook_url,
-            data={"payload_json": json.dumps({"content": content, "embeds": embeds})},
-            files={"files[0]": (_SPACER_NAME, _SPACER_PNG, "image/png")},
-        )
+def _post(content, cards=None):
+    if cards:
+        text = [{"type": _TEXT, "content": content}] if content else []
+        payload = {"flags": _COMPONENTS_V2, "components": text + cards}
+        # Discord ignores components from a plain webhook unless asked to respect them.
+        res = requests.post(_webhook_url, params={"with_components": "true"}, json=payload)
     else:
         res = requests.post(_webhook_url, json={"content": content})
     res.raise_for_status()

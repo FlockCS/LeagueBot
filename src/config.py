@@ -14,9 +14,12 @@ STEAM_ICON_URL = "https://media.steampowered.com/steamcommunity/public/images/ap
 STEAM_STORE_ITEMS_URL = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/"
 STEAM_STORE_ASSETS_URL = "https://shared.akamai.steamstatic.com/store_item_assets/"
 
-# League isn't on Steam, so use its box art from Twitch (21779 is League's Twitch game
-# ID), at the same size as Steam's portrait art.
-LEAGUE_ART_URL = "https://static-cdn.jtvnw.net/ttv-boxart/21779-600x900.jpg"
+# League isn't on Steam, so use one of Riot's own champion splashes. wsrv.nl (a free image
+# resizer) crops it to the 1920x620 shape of Steam's banners.
+LEAGUE_ART_URL = (
+    "https://wsrv.nl/?url=ddragon.leagueoflegends.com/cdn/img/champion/splash/Ahri_0.jpg"
+    "&w=1215&h=392&fit=cover&a=attention"
+)
 
 # Unified player roster — one row per person. `player_id` is the canonical, source-
 # neutral identity and the primary key everywhere (leaderboard merge + the Riot
