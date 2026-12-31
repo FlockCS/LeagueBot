@@ -8,10 +8,10 @@ across **multiple sources** (Steam and League of Legends via Riot) and posts a s
 
 An AWS Lambda runs daily at 9 AM EST (via EventBridge). It collects each person's
 playtime from every source, **merges it per person** (so someone's League and Steam
-hours combine into one ranked entry), and posts to Discord via webhook:
+hours combine into one entry), regroups it **by game**, and posts to Discord via webhook:
 
-- **Daily leaderboard** — every day, ranking the top players by total hours across
-  all their games, with a per-game breakdown.
+- **Daily leaderboard** — every day, listing every game anyone played, ranked by the
+  group's total hours, with each player's time underneath.
 - **Weekly recap** — additionally on Sundays, the same thing over the whole week.
 
 Each source derives period totals differently but produces the same normalized shape
@@ -42,7 +42,7 @@ src/
   sources/
     riot.py             - League source: daily/weekly -> list[PlayerPlaytime]
     steam.py            - Steam source: daily/weekly -> list[PlayerPlaytime]
-  unified_leaderboard.py- Merges every source per person into one ranked board
+  unified_leaderboard.py- Merges every source per person, then regroups by game
   discord.py            - Posts the unified leaderboard to Discord via webhook
   handler.py            - Lambda entry point
 cdk/

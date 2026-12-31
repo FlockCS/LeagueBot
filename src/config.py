@@ -7,6 +7,17 @@ ACCOUNT_BASE_URL = "https://americas.api.riotgames.com"
 STEAM_API_URL = "https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/"
 STEAM_OWNED_GAMES_URL = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/"
 
+# Steam returns each game's icon as a hash; this is where the image itself lives.
+STEAM_ICON_URL = "https://media.steampowered.com/steamcommunity/public/images/apps/{appid}/{icon}.jpg"
+
+# Steam's store lists each game's artwork (the icon above is only 32px). Keyless.
+STEAM_STORE_ITEMS_URL = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/"
+STEAM_STORE_ASSETS_URL = "https://shared.akamai.steamstatic.com/store_item_assets/"
+
+# League isn't on Steam, so use its box art from Twitch (21779 is League's Twitch game
+# ID), at the same size as Steam's portrait art.
+LEAGUE_ART_URL = "https://static-cdn.jtvnw.net/ttv-boxart/21779-600x900.jpg"
+
 # Unified player roster — one row per person. `player_id` is the canonical, source-
 # neutral identity and the primary key everywhere (leaderboard merge + the Riot
 # playtime table). A person's source handles are just fields on their row:

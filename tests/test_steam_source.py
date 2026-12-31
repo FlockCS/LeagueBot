@@ -1,12 +1,19 @@
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 from unittest.mock import patch
+import pytest
 from src.sources.steam import _game_deltas, _week_start, collect
 
 _ET = ZoneInfo("America/New_York")
 WED = datetime(2026, 5, 13, 10, 0, tzinfo=_ET)   # Wednesday 10 AM ET
 MON = datetime(2026, 5, 11, 10, 0, tzinfo=_ET)   # Monday 10 AM ET
 SUN = datetime(2026, 5, 17, 10, 0, tzinfo=_ET)   # Sunday 10 AM ET (recap day)
+
+
+@pytest.fixture(autouse=True)
+def no_game_art():
+    with patch("src.sources.steam.get_game_art", return_value={}):
+        yield
 
 
 class TestGameDeltas:
@@ -55,7 +62,7 @@ class TestCollect:
         self, mock_sleep, mock_games, mock_load, mock_save, mock_delete
     ):
         # Snapshots keyed by appid ("730"=CS2, "570"=Dota 2) so game renames don't corrupt diffs.
-        mock_games.return_value = ({"730": 1300, "570": 600}, {"730": "Counter-Strike 2", "570": "Dota 2"})
+        mock_games.return_value = ({"730": 1300, "570": 600}, {"730": "Counter-Strike 2", "570": "Dota 2"}, {})
 
         # Reference snapshots carry the real capture time; the window starts should
         # reflect those, not an assumed 24h.
@@ -104,7 +111,7 @@ class TestCollect:
     def test_first_run_no_snapshots_skips_gracefully(
         self, mock_sleep, mock_games, mock_load, mock_save, mock_delete
     ):
-        mock_games.return_value = ({"730": 1000}, {"730": "Counter-Strike 2"})
+        mock_games.return_value = ({"730": 1000}, {"730": "Counter-Strike 2"}, {})
         mock_load.return_value = None
 
         roster = [{"player_id": "donkey", "name": "Donkey", "steam_ids": ["100"]}]
@@ -140,7 +147,7 @@ class TestCollect:
     def test_sunday_triggers_cleanup(
         self, mock_sleep, mock_games, mock_load, mock_save, mock_delete
     ):
-        mock_games.return_value = ({"730": 1000}, {"730": "Counter-Strike 2"})
+        mock_games.return_value = ({"730": 1000}, {"730": "Counter-Strike 2"}, {})
         mock_load.return_value = None
 
         roster = [{"player_id": "donkey", "name": "Donkey", "steam_ids": ["100"]}]
@@ -158,7 +165,7 @@ class TestCollect:
         self, mock_sleep, mock_games, mock_load, mock_save, mock_delete
     ):
         # Monday must not delete Sunday's snapshot: it anchors the whole week.
-        mock_games.return_value = ({"730": 1000}, {"730": "Counter-Strike 2"})
+        mock_games.return_value = ({"730": 1000}, {"730": "Counter-Strike 2"}, {})
         mock_load.return_value = None
 
         roster = [{"player_id": "donkey", "name": "Donkey", "steam_ids": ["100"]}]
@@ -178,7 +185,7 @@ class TestCollect:
         # Regression for issue #16: playtime between last Sunday's run and Monday's
         # run must be in the recap. Last Sunday CS2=1000; by Monday it was 1240 (+4h
         # played Sunday -> Monday); today it's 1600. The recap is the full +600 min.
-        mock_games.return_value = ({"730": 1600}, {"730": "Counter-Strike 2"})
+        mock_games.return_value = ({"730": 1600}, {"730": "Counter-Strike 2"}, {})
         sun_cap = datetime(2026, 5, 10, 10, 0, tzinfo=_ET)
 
         def fake_load(date_key, steam_id):
@@ -209,7 +216,7 @@ class TestCollect:
         # If last Sunday's snapshot is gone (failed run, or the old Monday cleanup
         # deleted it), diff against the earliest snapshot that week and label the
         # window from its captured_at, so the shorter week is reported honestly.
-        mock_games.return_value = ({"730": 1600}, {"730": "Counter-Strike 2"})
+        mock_games.return_value = ({"730": 1600}, {"730": "Counter-Strike 2"}, {})
 
         def fake_load(date_key, steam_id):
             return {
@@ -237,7 +244,7 @@ class TestCollect:
         self, mock_sleep, mock_games, mock_load, mock_save, mock_delete
     ):
         # A roster row with no steam_id must be ignored by the Steam source.
-        mock_games.return_value = ({"730": 200}, {"730": "Counter-Strike 2"})
+        mock_games.return_value = ({"730": 200}, {"730": "Counter-Strike 2"}, {})
         mock_load.side_effect = lambda date_key, _: (
             {"games": {}} if date_key == "2026-05-12" else None
         )
@@ -268,8 +275,8 @@ class TestCollect:
 
         def fake_games(steam_id):
             return {
-                "101": ({"730": 1300, "570": 600}, {"730": "Counter-Strike 2", "570": "Dota 2"}),
-                "102": ({"730": 500, "440": 200}, {"730": "Counter-Strike 2", "440": "Apex Legends"}),
+                "101": ({"730": 1300, "570": 600}, {"730": "Counter-Strike 2", "570": "Dota 2"}, {}),
+                "102": ({"730": 500, "440": 200}, {"730": "Counter-Strike 2", "440": "Apex Legends"}, {}),
             }[steam_id]
 
         def fake_load(date_key, steam_id):
@@ -313,7 +320,7 @@ class TestCollect:
         # the next run's diff would overcount by the missing account's lifetime hours.
         def fake_games(steam_id):
             if steam_id == "101":
-                return ({"730": 1300}, {"730": "Counter-Strike 2"})
+                return ({"730": 1300}, {"730": "Counter-Strike 2"}, {})
             return None  # account 102 is private / unreachable
 
         mock_games.side_effect = fake_games
