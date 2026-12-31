@@ -27,12 +27,17 @@ class TestSendLeaderboard:
     @patch("src.discord.requests.post")
     def test_daily_shows_every_game_as_a_card_with_banner_on_top(self, mock_post):
         rows = [
-            GamePlaytime("League of Legends", [("Veesh", 4.0), ("Manish", 2.2)], "https://x/lol.png"),
+            GamePlaytime("League of Legends", [("Veesh", 4.0), ("Manish", 2.2)], "https://x/lol.png?t=1"),
             GamePlaytime("Dota 2", [("Manish", 3.1)]),       # no known banner
             GamePlaytime("Apex Legends", [("Chris", 1.0)]),
             GamePlaytime("Celeste", [("Will", 1 / 60)]),     # numbered after the medals
         ]
         send_leaderboard(rows, "daily", DAILY_START, WED)
+
+        small_banner = (
+            "https://wsrv.nl/?url=https%3A%2F%2Fx%2Flol.png%3Ft%3D1"
+            "&w=280&h=90&fit=cover&a=attention&q=90"
+        )
 
         def text_only(text):
             return {"type": 17, "components": [{"type": 10, "content": text}]}
@@ -44,15 +49,24 @@ class TestSendLeaderboard:
                     "**🎮 What We Played Today:**\n_May 12 10:00 AM EDT → May 13 10:00 AM EDT_"},
                 {"type": 17, "components": [
                     {"type": 12, "items": [
-                        {"media": {"url": "https://x/lol.png"}, "description": "League of Legends"}]},
+                        {"media": {"url": small_banner}, "description": "League of Legends"}]},
                     {"type": 10, "content":
-                        "### 🥇 League of Legends — 6.2 hrs\n• Veesh — 4.0 hrs\n• Manish — 2.2 hrs"},
+                        "**🥇 League of Legends**\n6.2 hrs total\n• Veesh — 4.0 hrs\n• Manish — 2.2 hrs"},
                 ]},
-                text_only("### 🥈 Dota 2 — 3.1 hrs\n• Manish — 3.1 hrs"),
-                text_only("### 🥉 Apex Legends — 1.0 hrs\n• Chris — 1.0 hrs"),
-                text_only("### 4. Celeste — <0.1 hrs\n• Will — <0.1 hrs"),
+                text_only("**🥈 Dota 2**\n3.1 hrs total\n• Manish — 3.1 hrs"),
+                text_only("**🥉 Apex Legends**\n1.0 hrs total\n• Chris — 1.0 hrs"),
+                text_only("**4. Celeste**\n<0.1 hrs total\n• Will — <0.1 hrs"),
             ],
         }}
+
+    @patch("src.discord.requests.post")
+    def test_long_names_wrap_so_they_cannot_widen_the_card(self, mock_post):
+        name = "The Witcher 3: Wild Hunt - Complete Edition"
+        send_leaderboard([GamePlaytime(name, [("Will", 1.0)])], "daily", DAILY_START, WED)
+
+        [(_text, [card])] = _messages(mock_post)
+        names = [line for line in card.split("\n") if line.startswith("**")]
+        assert names == ["**🥇 The Witcher 3: Wild Hunt**", "**- Complete Edition**"]
 
     @patch("src.discord.requests.post")
     def test_weekly_uses_weekly_header(self, mock_post):
@@ -73,7 +87,7 @@ class TestSendLeaderboard:
         assert all("TESTING" in text for text, _cards in messages)
         cards = [card for _text, cards in messages for card in cards]
         assert all(f"Game {i:02}" in card for i, card in enumerate(cards))
-        assert cards[12].startswith("### 13. ")   # numbering carries on across messages
+        assert cards[12].startswith("**13. ")   # numbering carries on across messages
         for call in mock_post.call_args_list:
             parts = call[1]["json"]["components"]
             assert sum(1 + len(p.get("components", [])) for p in parts) <= 40

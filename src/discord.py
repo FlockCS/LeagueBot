@@ -1,4 +1,6 @@
 import logging
+import textwrap
+from urllib.parse import quote
 import boto3
 import requests
 
@@ -15,6 +17,12 @@ _COMPONENTS_V2 = 1 << 15
 _TEXT, _GALLERY, _CONTAINER = 10, 12, 17
 _MAX_CARDS = 12
 _MAX_CHARS = 3800
+
+# Discord makes a card as wide as its widest content, up to 600px, and has no width
+# setting. So banners are shrunk to 280px (by wsrv.nl, a free image resizer), and game
+# names wrap before they get wider than that: about half width, and the same for all.
+_BANNER_URL = "https://wsrv.nl/?url={}&w=280&h=90&fit=cover&a=attention&q=90"
+_NAME_CHARS = 26
 
 # Put above every message of a test post so nobody mistakes it for the real board.
 _TEST_LABEL = "\U0001f9ea **TESTING** (not the official leaderboard)\n"  # 🧪
@@ -36,12 +44,13 @@ def _hours_str(hours):
 def _game_card(rank, row):
     # A box with the game's banner on top, then its name, total and players.
     place = _MEDALS[rank] if rank < len(_MEDALS) else f"{rank + 1}."
-    text = f"### {place} {row.game} — {_hours_str(row.total_hours)}"
+    name_lines = textwrap.wrap(f"{place} {row.game}", _NAME_CHARS)
+    text = "\n".join(f"**{line}**" for line in name_lines) + f"\n{_hours_str(row.total_hours)} total"
     for name, hours in row.players:
         text += f"\n• {name} — {_hours_str(hours)}"
     parts = [{"type": _TEXT, "content": text}]
     if row.image_url:
-        banner = {"media": {"url": row.image_url}, "description": row.game[:1024]}
+        banner = {"media": {"url": _BANNER_URL.format(quote(row.image_url, safe=""))}, "description": row.game[:1024]}
         parts.insert(0, {"type": _GALLERY, "items": [banner]})
     return {"type": _CONTAINER, "components": parts}
 

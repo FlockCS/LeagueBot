@@ -81,8 +81,8 @@ def test_box_art_replaces_the_small_icon(world):
     with freeze_time(WED):
         handler({"test": True, "weekly": True}, None)
     for call in post.call_args_list:
-        assert "https://x/dota-art.jpg" in str(call.args)
-        assert "https://x/dota.jpg" not in str(call.args)
+        assert "dota-art.jpg" in str(call.args)
+        assert "dota.jpg" not in str(call.args)
 
 
 def test_weekly_is_opt_in_on_weekdays(world):
