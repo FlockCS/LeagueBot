@@ -34,7 +34,6 @@ def world():
          patch("src.sources.steam.get_game_art", return_value={"570": "https://x/dota-art.jpg"}), \
          patch("src.sources.riot.get_puuid", return_value="puuid"), \
          patch("src.sources.riot.calculate_hours", return_value=1.5), \
-         patch("src.cards.requests.get", side_effect=ConnectionError("offline")), \
          patch("time.sleep"):
         yield steam_table, riot_table, post
 
@@ -78,10 +77,12 @@ def test_weekly_counts_live_hours_instead_of_todays_older_record(world):
 
 
 def test_box_art_replaces_the_small_icon(world):
-    with freeze_time(WED), patch("src.discord.render_card", return_value=b"png") as render:
-        handler({"test": True}, None)
-    images = {call.args[1].game: call.args[1].image_url for call in render.call_args_list}
-    assert images["Dota 2"] == "https://x/dota-art.jpg"
+    _steam, _riot, post = world
+    with freeze_time(WED):
+        handler({"test": True, "weekly": True}, None)
+    for call in post.call_args_list:
+        assert "https://x/dota-art.jpg" in str(call.args)
+        assert "https://x/dota.jpg" not in str(call.args)
 
 
 def test_weekly_is_opt_in_on_weekdays(world):

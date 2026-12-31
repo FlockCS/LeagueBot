@@ -45,7 +45,7 @@ def main():
 
     if args.print_only:
         sys.stdout.reconfigure(encoding="utf-8")  # emoji on Windows terminals
-        src.discord._post = lambda content, cards=(): print(content, *(alt for _png, alt in cards), sep="\n")
+        src.discord._post = print
 
     print(handler({"test": True, "weekly": args.weekly}, None)["body"])
 
