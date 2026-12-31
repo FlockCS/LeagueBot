@@ -53,14 +53,15 @@ def _sorted(by_person):
     return sorted(by_person.values(), key=lambda p: p.total_hours, reverse=True)
 
 
-def build(now):
+def build(now, dry_run=False):
     # `now` is the posting-time datetime. Steam runs first and reports the real start
     # of each window (the capture time of the snapshot it diffed against); Riot is then
     # queried over that same span so both sources agree. Returns
     #   (daily_rows, weekly_rows, daily_start, weekly_start, resetting)
     # where the *_start datetimes are the true window starts used for the labels, and
     # `resetting` is True when Steam had no baseline to diff against (see below).
-    steam_daily, steam_weekly, daily_since, weekly_since = steam.collect(now)
+    # dry_run collects the same real data but leaves both DynamoDB tables untouched.
+    steam_daily, steam_weekly, daily_since, weekly_since = steam.collect(now, dry_run=dry_run)
 
     # Steam-tracked players exist but none has a reference snapshot: the snapshot store
     # was just wiped or migrated, so the board would be League-only and misstate Steam
@@ -73,7 +74,7 @@ def build(now):
     daily_start = daily_since or (now - timedelta(days=1))
     weekly_start = weekly_since or (now - timedelta(days=(now.weekday() + 1) % 7 or 7))
 
-    riot_daily, riot_weekly = riot.collect(now, daily_start)
+    riot_daily, riot_weekly = riot.collect(now, daily_start, dry_run=dry_run)
 
     daily_by_person = {}
     weekly_by_person = {}

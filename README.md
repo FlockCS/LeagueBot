@@ -68,6 +68,23 @@ python -m pytest tests/ -v
 
 Or run `bash build.sh` to install deps and run tests in one step.
 
+### Test posts
+
+Post a leaderboard labelled **TESTING**, built from real data, without changing anything
+in DynamoDB:
+
+- **From GitHub**: Actions tab → *Post Test Leaderboard* → *Run workflow*, then pick the
+  branch to try. The branch must already contain that workflow file.
+- **From your computer**, on the branch you want to try (needs AWS credentials):
+  `python scripts/post_test_leaderboard.py`. Add `--print` to only show it in the
+  terminal, or `--weekly` to include the weekly recap.
+- **After deploying**, run the Lambda with the event `{"test": true}`, or
+  `{"test": true, "weekly": true}`.
+
+Running the Lambda without `"test": true` is a real run: it posts unlabelled and
+overwrites that day's snapshots. On Sundays after the 9 AM run there is no earlier
+snapshot left to compare against, so a test posts nothing.
+
 ## Deployment
 
 Merging a PR to `main` triggers a GitHub Actions workflow that runs `cdk deploy` to

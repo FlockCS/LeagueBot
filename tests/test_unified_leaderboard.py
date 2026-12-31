@@ -99,7 +99,7 @@ class TestBuild:
 
         assert ds == daily_since
         assert ws == weekly_since
-        riot.collect.assert_called_once_with(NOW, daily_since)
+        riot.collect.assert_called_once_with(NOW, daily_since, dry_run=False)
 
     def test_drops_daily_row_exceeding_24_hours(self):
         # A single-source glitch (e.g. a bad diff) reporting >24h in a day is not
@@ -165,7 +165,7 @@ class TestBuild:
             _daily, _weekly, ds, _ws, _resetting = build(NOW)
 
         assert ds == NOW - timedelta(days=1)
-        riot.collect.assert_called_once_with(NOW, NOW - timedelta(days=1))
+        riot.collect.assert_called_once_with(NOW, NOW - timedelta(days=1), dry_run=False)
 
     def test_weekly_falls_back_to_previous_sunday(self):
         # With no Steam weekly reference, the recap window falls back to the previous
