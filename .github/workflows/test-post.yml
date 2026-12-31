@@ -4,6 +4,10 @@ name: Post Test Leaderboard
 # chosen branch from real data, to the live Discord channel. Saves nothing in DynamoDB.
 
 on:
+  # TEMPORARY, do not merge: the Run workflow button only works once this file is on main,
+  # so until then every push to this branch sends a test post.
+  push:
+    branches: [claude/leaderboard-test]
   workflow_dispatch:
     inputs:
       weekly:
