@@ -170,10 +170,10 @@ def collect(now, dry_run=False):
                 weekly.append(_playtime_from_deltas(player_id, name, week_deltas, merged_names, merged_icons))
                 logger.info(f"{name}: {sum(week_deltas.values()) / 60:.1f} hrs this week")
 
-    # Banners only: Steam's 32px icons would look terrible stretched across a card.
+    # Swap the 32px icons for box art where Steam has it; the icon stays as the fallback.
     art = get_game_art(set(played.values()))
     for row in daily + weekly:
-        row.icons = {game: art[played[game]] for game in row.games if played[game] in art}
+        row.icons.update({game: art[played[game]] for game in row.games if played[game] in art})
 
     # Sunday cleanup: once the recap's delta is computed, drop older snapshots
     # (today's is preserved as the anchor for the new week). One call per player — the

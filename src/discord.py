@@ -1,6 +1,4 @@
 import logging
-import textwrap
-from urllib.parse import quote
 import boto3
 import requests
 
@@ -11,20 +9,28 @@ _webhook_url = _ssm.get_parameter(Name="/leaguebot/discord-webhook-url", WithDec
 
 _MEDALS = ["\U0001f947", "\U0001f948", "\U0001f949"]  # 🥇 🥈 🥉
 
-# Discord's "Components V2" messages: 40 components and 4,000 characters of text each (we
-# stay a little under). A game's card is 3 components: the box, its banner, its text.
-_COMPONENTS_V2 = 1 << 15
-_TEXT, _GALLERY, _CONTAINER = 10, 12, 17
-_MAX_CARDS = 12
-_MAX_CHARS = 3800
+# Discord's per-message limits: 10 embeds and 6,000 characters across them (we stay a
+# little under), and 256 characters per card title.
+_MAX_EMBEDS = 10
+_MAX_EMBED_CHARS = 5500
+_MAX_TITLE_CHARS = 256
 
-# Discord makes a card as wide as its widest content, up to 600px, and has no width
-# setting. So banners are shrunk to 280px (by wsrv.nl, a free image resizer), and game
-# names wrap before they get wider than that: about half width, and the same for all.
-# Phones stretch a banner to the full card, so only its shape makes it smaller there:
-# hence a short strip.
-_BANNER_URL = "https://wsrv.nl/?url={}&w=280&h=45&fit=cover&a=attention&q=90"
-_NAME_CHARS = 26
+# Discord makes each card as wide as its longest line and has no width setting, so we pad
+# every card's "total" line with blanks to the width of the longest line on the board.
+# Discord's font isn't available to measure, so these are Arial's letter widths (in ems,
+# close enough to land within a few pixels). Names wrap at _MAX_LINE_PX, which is about
+# what fits beside a cover on a phone; anything wider would wrap there, blanks included.
+_CHAR_EMS = {
+    char: ems for chars, ems in (
+        ("ijl'|", 0.22), (" !,./:;ftI[]", 0.28), ("r()-", 0.33), ("cksvxyzJ", 0.5),
+        ("FTZ+<>=~", 0.6), ("ABEKPSVXY&", 0.67), ("CDHNRUw", 0.72), ("GOQ", 0.78),
+        ("mM", 0.83), ("W%@", 0.92), ("\u2014\u2026\u2122", 1.0), ("".join(_MEDALS), 1.35),
+    ) for char in chars
+}
+_TITLE_PX, _TEXT_PX = 16 * 1.05, 14   # font sizes; titles are bold, so slightly wider
+_MAX_LINE_PX = 210
+_EN_SPACE, _SIXTH_SPACE = "\u2002", "\u2006"   # 1/2 and 1/6 em wide
+_BLANK = "\u2800"   # an empty letter: blanks at the very end of a line would be ignored
 
 # Put above every message of a test post so nobody mistakes it for the real board.
 _TEST_LABEL = "\U0001f9ea **TESTING** (not the official leaderboard)\n"  # 🧪
@@ -43,30 +49,59 @@ def _hours_str(hours):
     return "<0.1 hrs" if hours < 0.05 else f"{hours:.1f} hrs"
 
 
-def _game_card(rank, row):
-    # A box with the game's banner on top, then its name, total and players.
-    place = _MEDALS[rank] if rank < len(_MEDALS) else f"{rank + 1}."
-    name_lines = textwrap.wrap(f"{place} {row.game}", _NAME_CHARS)
-    text = "\n".join(f"**{line}**" for line in name_lines) + f"\n{_hours_str(row.total_hours)} total"
-    for name, hours in row.players:
-        text += f"\n• {name} — {_hours_str(hours)}"
-    parts = [{"type": _TEXT, "content": text}]
-    if row.image_url:
-        banner = {"media": {"url": _BANNER_URL.format(quote(row.image_url, safe=""))}, "description": row.game[:1024]}
-        parts.insert(0, {"type": _GALLERY, "items": [banner]})
-    return {"type": _CONTAINER, "components": parts}
+def _px(text, font_px):
+    return sum(_CHAR_EMS.get(char, 0.56) for char in text) * font_px
 
 
-def _split_cards(cards):
+def _wrap(text, font_px):
+    lines = [""]
+    for word in text.split():
+        longer = f"{lines[-1]} {word}".strip()
+        if lines[-1] and _px(longer, font_px) > _MAX_LINE_PX:
+            lines.append(word)
+        else:
+            lines[-1] = longer
+    return lines
+
+
+def _pad(text, target_px):
+    sixths = max(0, round((target_px - _px(text, _TEXT_PX)) / (_TEXT_PX / 6)))
+    return text + _EN_SPACE * (sixths // 3) + _SIXTH_SPACE * (sixths % 3) + _BLANK
+
+
+def _game_embeds(rows):
+    # One card per game, with its cover on the right, all padded to the same width.
+    cards = []
+    for rank, row in enumerate(rows):
+        place = _MEDALS[rank] if rank < len(_MEDALS) else f"{rank + 1}."
+        title = _wrap(f"{place} {row.game}"[:_MAX_TITLE_CHARS - 20], _TITLE_PX)
+        total = f"{_hours_str(row.total_hours)} total"
+        players = [f"• {name} — {_hours_str(hours)}" for name, hours in row.players]
+        cards.append((title, total, players, row.image_url))
+
+    widest = max(
+        width for title, total, players, _url in cards
+        for width in [_px(line, _TITLE_PX) for line in title] + [_px(line, _TEXT_PX) for line in [total, *players]]
+    )
+    embeds = []
+    for title, total, players, image_url in cards:
+        embed = {"title": "\n".join(title), "description": "\n".join([_pad(total, widest), *players])}
+        if image_url:
+            embed["thumbnail"] = {"url": image_url}
+        embeds.append(embed)
+    return embeds
+
+
+def _split_embeds(embeds):
     # Pack the cards, in order, into as few messages as Discord's limits allow.
     groups = [[]]
     chars = 0
-    for card in cards:
-        size = len(card["components"][-1]["content"])
-        if groups[-1] and (len(groups[-1]) == _MAX_CARDS or chars + size > _MAX_CHARS):
+    for embed in embeds:
+        size = len(embed["title"]) + len(embed["description"])
+        if groups[-1] and (len(groups[-1]) == _MAX_EMBEDS or chars + size > _MAX_EMBED_CHARS):
             groups.append([])
             chars = 0
-        groups[-1].append(card)
+        groups[-1].append(embed)
         chars += size
     return groups
 
@@ -86,11 +121,11 @@ def send_leaderboard(rows, period, start, now, test=False):
         header = "\U0001f3ae What We Played Today"  # 🎮
 
     title = f"**{header}:**\n_{_window_str(start, now)}_"
-    groups = _split_cards([_game_card(i, row) for i, row in enumerate(rows)])
-    for i, cards in enumerate(groups):
+    groups = _split_embeds(_game_embeds(rows))
+    for i, embeds in enumerate(groups):
         # Only the first message carries the title; every one carries the test label.
         content = (_TEST_LABEL if test else "") + (title if i == 0 else "")
-        _post(content, cards)
+        _post(content, embeds)
     logger.info(f"{period.capitalize()} leaderboard posted to Discord ({len(groups)} message(s))")
 
 
@@ -100,12 +135,9 @@ def send_notice(message):
     logger.info("Notice posted to Discord")
 
 
-def _post(content, cards=None):
-    if cards:
-        text = [{"type": _TEXT, "content": content}] if content else []
-        payload = {"flags": _COMPONENTS_V2, "components": text + cards}
-        # Discord ignores components from a plain webhook unless asked to respect them.
-        res = requests.post(_webhook_url, params={"with_components": "true"}, json=payload)
-    else:
-        res = requests.post(_webhook_url, json={"content": content})
+def _post(content, embeds=None):
+    payload = {"content": content}
+    if embeds:
+        payload["embeds"] = embeds
+    res = requests.post(_webhook_url, json=payload)
     res.raise_for_status()
