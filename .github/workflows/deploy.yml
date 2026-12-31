@@ -19,7 +19,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"  # current aws-cdk needs 22+; on older Node, npm installs an outdated CLI
 
       - run: npm install -g aws-cdk
 
