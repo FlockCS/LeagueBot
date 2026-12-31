@@ -19,7 +19,7 @@ from src.config import PLAYERS
 
 _ET = ZoneInfo("America/New_York")
 from src.models import PlayerPlaytime
-from src.steam_api import get_owned_games
+from src.steam_api import get_game_art, get_owned_games
 from src.steam_snapshot import save_snapshot, load_snapshot, delete_snapshots_before
 
 logger = logging.getLogger(__name__)
@@ -111,6 +111,7 @@ def collect(now, dry_run=False):
     daily = []
     weekly = []
     daily_ref_times = []   # captured_at of every yesterday snapshot we diffed against
+    played = {}            # {display_name: appid} of every game on either board
     weekly_ref_times = []  # captured_at of every week-start snapshot we diffed against
 
     for player in _steam_players():
@@ -155,6 +156,7 @@ def collect(now, dry_run=False):
             daily_ref_times.append(yesterday_snap.get("captured_at"))
             deltas = _game_deltas(merged_games, yesterday_snap.get("games", {}))
             if deltas:
+                played.update({merged_names.get(a, f"appid_{a}"): a for a in deltas})
                 daily.append(_playtime_from_deltas(player_id, name, deltas, merged_names, merged_icons))
                 logger.info(f"{name}: {sum(deltas.values()) / 60:.1f} hrs today ({len(deltas)} games)")
 
@@ -164,8 +166,14 @@ def collect(now, dry_run=False):
             weekly_ref_times.append(week_snap.get("captured_at"))
             week_deltas = _game_deltas(merged_games, week_snap.get("games", {}))
             if week_deltas:
+                played.update({merged_names.get(a, f"appid_{a}"): a for a in week_deltas})
                 weekly.append(_playtime_from_deltas(player_id, name, week_deltas, merged_names, merged_icons))
                 logger.info(f"{name}: {sum(week_deltas.values()) / 60:.1f} hrs this week")
+
+    # Swap the 32px icons for box art where Steam has it; the icon stays as the fallback.
+    art = get_game_art(set(played.values()))
+    for row in daily + weekly:
+        row.icons.update({game: art[played[game]] for game in row.games if played[game] in art})
 
     # Sunday cleanup: once the recap's delta is computed, drop older snapshots
     # (today's is preserved as the anchor for the new week). One call per player — the

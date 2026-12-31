@@ -31,6 +31,7 @@ def world():
          patch("src.sources.steam.PLAYERS", ROSTER), \
          patch("src.sources.riot.PLAYERS", ROSTER), \
          patch("src.sources.steam.get_owned_games", return_value=({"570": 180}, {"570": "Dota 2"}, {"570": "https://x/dota.jpg"})), \
+         patch("src.sources.steam.get_game_art", return_value={"570": "https://x/dota-art.jpg"}), \
          patch("src.sources.riot.get_puuid", return_value="puuid"), \
          patch("src.sources.riot.calculate_hours", return_value=1.5), \
          patch("time.sleep"):
@@ -73,6 +74,15 @@ def test_weekly_counts_live_hours_instead_of_todays_older_record(world):
 
     # 3.0 from Tuesday + 1.5 live today, not + the 1.0 saved by the real run as well.
     assert "4.5 hrs" in str(post.call_args_list[1].args)
+
+
+def test_box_art_replaces_the_small_icon(world):
+    _steam, _riot, post = world
+    with freeze_time(WED):
+        handler({"test": True, "weekly": True}, None)
+    for call in post.call_args_list:
+        assert "https://x/dota-art.jpg" in str(call.args)
+        assert "https://x/dota.jpg" not in str(call.args)
 
 
 def test_weekly_is_opt_in_on_weekdays(world):

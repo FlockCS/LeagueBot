@@ -199,7 +199,7 @@ class TestGroupByGame:
         with _patch(steam, riot):
             daily, *_ = build(NOW)
 
-        assert {g.game: g.icon_url for g in group_by_game(daily)} == {
+        assert {g.game: g.image_url for g in group_by_game(daily)} == {
             "CS2": "cs.jpg", "League of Legends": "lol.png",
         }
 

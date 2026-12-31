@@ -10,6 +10,10 @@ STEAM_OWNED_GAMES_URL = "https://api.steampowered.com/IPlayerService/GetOwnedGam
 # Steam returns each game's icon as a hash; this is where the image itself lives.
 STEAM_ICON_URL = "https://media.steampowered.com/steamcommunity/public/images/apps/{appid}/{icon}.jpg"
 
+# Steam's store lists each game's artwork (the icon above is only 32px). Keyless.
+STEAM_STORE_ITEMS_URL = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/"
+STEAM_STORE_ASSETS_URL = "https://shared.akamai.steamstatic.com/store_item_assets/"
+
 # League isn't on Steam, so use Riot's own Summoner's Rift map image (Data Dragon).
 LEAGUE_ICON_URL = "https://ddragon.leagueoflegends.com/cdn/6.8.1/img/map/map11.png"
 

@@ -1,12 +1,19 @@
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 from unittest.mock import patch
+import pytest
 from src.sources.steam import _game_deltas, _week_start, collect
 
 _ET = ZoneInfo("America/New_York")
 WED = datetime(2026, 5, 13, 10, 0, tzinfo=_ET)   # Wednesday 10 AM ET
 MON = datetime(2026, 5, 11, 10, 0, tzinfo=_ET)   # Monday 10 AM ET
 SUN = datetime(2026, 5, 17, 10, 0, tzinfo=_ET)   # Sunday 10 AM ET (recap day)
+
+
+@pytest.fixture(autouse=True)
+def no_game_art():
+    with patch("src.sources.steam.get_game_art", return_value={}):
+        yield
 
 
 class TestGameDeltas:

@@ -17,11 +17,11 @@ def _payloads(mock_post):
 
 class TestSendLeaderboard:
     @patch("src.discord.requests.post")
-    def test_daily_shows_every_game_as_a_card_with_icon_and_players(self, mock_post):
+    def test_daily_shows_every_game_as_a_card_with_art_and_players(self, mock_post):
         rows = [
             GamePlaytime("League of Legends", [("Veesh", 4.0), ("Manish", 2.2)], "https://x/lol.png"),
             GamePlaytime("Dota 2", [("Manish", 3.1)], "https://x/dota.jpg"),
-            GamePlaytime("Apex Legends", [("Chris", 1.0)]),   # no known icon
+            GamePlaytime("Apex Legends", [("Chris", 1.0)]),   # no known art
             GamePlaytime("Celeste", [("Will", 0.5)]),         # listed, just without a medal
         ]
         send_leaderboard(rows, "daily", DAILY_START, WED)
@@ -29,12 +29,12 @@ class TestSendLeaderboard:
         assert _payloads(mock_post) == [{
             "content": "**🎮 What We Played Today:**\n_May 12 10:00 AM EDT → May 13 10:00 AM EDT_",
             "embeds": [
-                {"author": {"name": "🥇 League of Legends — 6.2 hrs", "icon_url": "https://x/lol.png"},
+                {"title": "🥇 League of Legends — 6.2 hrs", "thumbnail": {"url": "https://x/lol.png"},
                  "description": "• Veesh — 4.0 hrs\n• Manish — 2.2 hrs"},
-                {"author": {"name": "🥈 Dota 2 — 3.1 hrs", "icon_url": "https://x/dota.jpg"},
+                {"title": "🥈 Dota 2 — 3.1 hrs", "thumbnail": {"url": "https://x/dota.jpg"},
                  "description": "• Manish — 3.1 hrs"},
-                {"author": {"name": "🥉 Apex Legends — 1.0 hrs"}, "description": "• Chris — 1.0 hrs"},
-                {"author": {"name": "Celeste — 0.5 hrs"}, "description": "• Will — 0.5 hrs"},
+                {"title": "🥉 Apex Legends — 1.0 hrs", "description": "• Chris — 1.0 hrs"},
+                {"title": "Celeste — 0.5 hrs", "description": "• Will — 0.5 hrs"},
             ],
         }]
 
@@ -61,7 +61,7 @@ class TestSendLeaderboard:
         assert [len(p["embeds"]) for p in payloads] == [10, 10, 3]
         assert ["Weekly Recap" in p["content"] for p in payloads] == [True, False, False]
         assert all("TESTING" in p["content"] for p in payloads)
-        names = [e["author"]["name"] for p in payloads for e in p["embeds"]]
+        names = [e["title"] for p in payloads for e in p["embeds"]]
         assert all(f"Game {i:02}" in name for i, name in enumerate(names))
 
     @patch("src.discord.requests.post")
@@ -73,10 +73,10 @@ class TestSendLeaderboard:
         payloads = _payloads(mock_post)
         assert sum(len(p["embeds"]) for p in payloads) == 10
         for p in payloads:
-            assert sum(len(e["author"]["name"]) + len(e["description"]) for e in p["embeds"]) <= 6000
+            assert sum(len(e["title"]) + len(e["description"]) for e in p["embeds"]) <= 6000
             for e in p["embeds"]:
-                assert len(e["author"]["name"]) <= 256
-                assert e["author"]["name"].endswith("30.0 hrs")
+                assert len(e["title"]) <= 256
+                assert e["title"].endswith("30.0 hrs")
 
     @patch("src.discord.requests.post")
     def test_empty_rows_skips_post(self, mock_post):

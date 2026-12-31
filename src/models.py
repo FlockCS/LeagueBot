@@ -15,7 +15,7 @@ class PlayerPlaytime:
     person_id: str
     display_name: str
     games: dict = field(default_factory=dict)
-    icons: dict = field(default_factory=dict)  # game display name -> icon URL, where known
+    icons: dict = field(default_factory=dict)  # game display name -> image URL, where known
 
     @property
     def total_hours(self):
@@ -35,7 +35,7 @@ class PlayerPlaytime:
 class GamePlaytime:
     game: str
     players: list = field(default_factory=list)  # [(display_name, hours)], most hours first
-    icon_url: str | None = None
+    image_url: str | None = None
 
     @property
     def total_hours(self):

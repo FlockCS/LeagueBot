@@ -1,7 +1,10 @@
+import json
 import logging
 import boto3
 import requests
-from src.config import STEAM_API_URL, STEAM_ICON_URL, STEAM_OWNED_GAMES_URL
+from src.config import (
+    STEAM_API_URL, STEAM_ICON_URL, STEAM_OWNED_GAMES_URL, STEAM_STORE_ASSETS_URL, STEAM_STORE_ITEMS_URL,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -77,3 +80,31 @@ def get_owned_games(steam_id):
             icons[appid] = STEAM_ICON_URL.format(appid=appid, icon=g["img_icon_url"])
     logger.debug(f"Fetched {len(playtime)} games for {steam_id}")
     return playtime, names, icons
+
+
+def get_game_art(appids):
+    # Returns {appid_str: image_url} with each game's portrait box art, in one request.
+    # Art is decoration, so any failure just means fewer (or no) entries, never an error:
+    # delisted games have none, and callers fall back to the small icon.
+    if not appids:
+        return {}
+    query = {
+        "ids": [{"appid": int(appid)} for appid in sorted(appids)],
+        "context": {"language": "english", "country_code": "US"},
+        "data_request": {"include_assets": True},
+    }
+    art = {}
+    try:
+        res = requests.get(STEAM_STORE_ITEMS_URL, params={"input_json": json.dumps(query)}, timeout=10)
+        res.raise_for_status()
+        for item in res.json()["response"].get("store_items", []):
+            assets = item.get("assets") or {}
+            path, filename = assets.get("asset_url_format", ""), assets.get("library_capsule")
+            if filename and "${FILENAME}" in path:
+                art[str(item["appid"])] = STEAM_STORE_ASSETS_URL + path.replace("${FILENAME}", filename)
+    except Exception as e:
+        logger.warning(f"Could not fetch game art: {e}")
+    missing = sorted(set(appids) - set(art))
+    if missing:
+        logger.warning(f"No box art for {len(missing)} of {len(appids)} games, using icons: {missing}")
+    return art

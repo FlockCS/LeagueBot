@@ -10,10 +10,10 @@ _webhook_url = _ssm.get_parameter(Name="/leaguebot/discord-webhook-url", WithDec
 _MEDALS = ["\U0001f947", "\U0001f948", "\U0001f949"]  # 🥇 🥈 🥉
 
 # Discord's per-message limits: 10 embeds and 6,000 characters across them (we stay a
-# little under), and 256 characters for the line beside the icon.
+# little under), and 256 characters per card title.
 _MAX_EMBEDS = 10
 _MAX_EMBED_CHARS = 5500
-_MAX_AUTHOR_CHARS = 256
+_MAX_TITLE_CHARS = 256
 
 # Put above every message of a test post so nobody mistakes it for the real board.
 _TEST_LABEL = "\U0001f9ea **TESTING** (not the official leaderboard)\n"  # 🧪
@@ -33,15 +33,17 @@ def _hours_str(hours):
 
 
 def _game_embed(rank, row):
-    # One small card per game. The "author" line is the only place Discord shows a tiny
-    # icon beside text; it doesn't render markdown.
+    # One card per game, with its art as a thumbnail on the right.
     medal = f"{_MEDALS[rank]} " if rank < len(_MEDALS) else ""
     hours = f" — {_hours_str(row.total_hours)}"
-    author = {"name": f"{medal}{row.game}"[:_MAX_AUTHOR_CHARS - len(hours)] + hours}
-    if row.icon_url:
-        author["icon_url"] = row.icon_url
     lines = [f"• {name} — {_hours_str(h)}" for name, h in row.players]
-    return {"author": author, "description": "\n".join(lines)}
+    embed = {
+        "title": f"{medal}{row.game}"[:_MAX_TITLE_CHARS - len(hours)] + hours,
+        "description": "\n".join(lines),
+    }
+    if row.image_url:
+        embed["thumbnail"] = {"url": row.image_url}
+    return embed
 
 
 def _split_embeds(embeds):
@@ -49,7 +51,7 @@ def _split_embeds(embeds):
     groups = [[]]
     chars = 0
     for embed in embeds:
-        size = len(embed["author"]["name"]) + len(embed["description"])
+        size = len(embed["title"]) + len(embed["description"])
         if groups[-1] and (len(groups[-1]) == _MAX_EMBEDS or chars + size > _MAX_EMBED_CHARS):
             groups.append([])
             chars = 0
