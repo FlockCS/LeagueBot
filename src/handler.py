@@ -14,7 +14,7 @@ logging.getLogger().setLevel(logging.INFO)
 
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from src.unified_leaderboard import build
+from src.unified_leaderboard import build, group_by_game
 from src.discord import send_leaderboard, send_notice
 
 RESET_NOTICE = (
@@ -47,10 +47,10 @@ def handler(event, context):
 
     # Daily leaderboard posts every day (skip if nobody played).
     if daily:
-        send_leaderboard(daily, "daily", daily_start, now, test=test)
+        send_leaderboard(group_by_game(daily), "daily", daily_start, now, test=test)
 
     # Weekly recap is added on Sundays (weekday() == 6).
     if (now.weekday() == 6 or include_weekly) and weekly:
-        send_leaderboard(weekly, "weekly", weekly_start, now, test=test)
+        send_leaderboard(group_by_game(weekly), "weekly", weekly_start, now, test=test)
 
     return {"statusCode": 200, "body": "Done"}

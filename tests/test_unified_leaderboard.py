@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from unittest.mock import patch, MagicMock
 from src.models import PlayerPlaytime
-from src.unified_leaderboard import build
+from src.unified_leaderboard import build, group_by_game
 
 _ET = ZoneInfo("America/New_York")
 NOW = datetime(2026, 5, 13, 10, 0, tzinfo=_ET)   # Wednesday 10 AM ET
@@ -177,3 +177,31 @@ class TestBuild:
             with _patch(steam, _riot([], [])):
                 *_, ws, _resetting = build(now)
             assert ws == expected
+
+
+class TestGroupByGame:
+    def test_ranks_games_by_group_total_and_players_by_hours(self):
+        rows = [
+            PlayerPlaytime("1", "Veesh", {"Dota 2": 3.0, "Celeste": 0.5}),
+            PlayerPlaytime("2", "Manish", {"CS2": 2.0}),
+            PlayerPlaytime("3", "Chris", {"CS2": 2.5}),
+        ]
+        games = group_by_game(rows)
+
+        # CS2 wins on combined hours even though Dota 2 has the top individual.
+        assert [g.game for g in games] == ["CS2", "Dota 2", "Celeste"]
+        assert games[0].players == [("Chris", 2.5), ("Manish", 2.0)]
+        assert games[0].total_hours == 4.5
+
+    def test_keeps_icons_through_the_merge_and_regroup(self):
+        steam = _steam([PlayerPlaytime("1", "V", {"CS2": 1.0}, {"CS2": "cs.jpg"})], [])
+        riot = _riot([PlayerPlaytime("1", "V", {"League of Legends": 2.0}, {"League of Legends": "lol.png"})], [])
+        with _patch(steam, riot):
+            daily, *_ = build(NOW)
+
+        assert {g.game: g.image_url for g in group_by_game(daily)} == {
+            "CS2": "cs.jpg", "League of Legends": "lol.png",
+        }
+
+    def test_no_players_gives_no_games(self):
+        assert group_by_game([]) == []
